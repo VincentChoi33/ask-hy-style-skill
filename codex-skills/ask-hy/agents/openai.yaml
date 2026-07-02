@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ask HY"
+  short_description: "Answer in HY working style"
+  default_prompt: "Use $ask-hy to answer in HY working style with concise action-first guidance."
