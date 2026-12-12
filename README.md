@@ -18,19 +18,47 @@ serious risk stays sober.
 - Shared profile: `~/.hy-style/hy-working-style.md`
 - Optional DB symlink: `~/.hy-style/working-style.sqlite`
 
-## Install
+## Run locally
 
-From this repo:
+Use Bash and Python 3.10 or newer with the standard SQLite module. The tested
+version is Python 3.12. No third-party packages or network access are needed.
+From the repository root, run the tests and preview the installation.
 
 ```bash
-scripts/install.sh
+python3 -m unittest discover -s tests -v
+scripts/install.sh --dry-run
 ```
 
-Install with the local working-style DB:
+The tests use temporary home directories and synthetic data. The preview lists
+only files that would change. Set `PYTHON` to select a specific interpreter.
+
+## Install
+
+Run `scripts/install.sh` to install the static profile. To include a local
+working-style database, run the following command instead.
 
 ```bash
 scripts/install.sh --db /path/to/working-style.sqlite
 ```
+
+The installer validates the database schema before writing files and links
+the database by absolute path. It leaves an existing regular database in
+place. To use a different file without changing the link, set `HY_STYLE_DB`.
+You can override the default destinations with `CODEX_HOME`, `CLAUDE_HOME`,
+and `HY_HOME`. Keep `HY_HOME` set when using a custom profile location.
+
+Updates replace each changed package file individually and leave extra files
+in place. The installer prints the original path and its backup path before
+replacement. To undo a change, move the corresponding `.previous` file or
+symlink back to its printed original path. Repeating an unchanged install
+creates no backups.
+
+The optional Python reader opens SQLite in read-only mode. It looks for a
+database at `HY_STYLE_DB`, then under `HY_HOME` when no override is set.
+An unavailable database falls back to the static profile. The default is six
+rows per section. Use `--limit` for 1–50 rows. The search takes up to eight
+literal terms and displays at most 300 characters per matching excerpt.
+Use only a database with previously redacted excerpts.
 
 ## Codex Usage
 

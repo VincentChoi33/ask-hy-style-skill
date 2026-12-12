@@ -7,15 +7,17 @@ import argparse
 import os
 import re
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 
-DEFAULT_DB = Path.home() / ".hy-style" / "working-style.sqlite"
+MAX_ROWS = 50
 
 
 def db_path() -> Path:
     env = os.environ.get("HY_STYLE_DB")
-    return Path(env).expanduser() if env else DEFAULT_DB
+    home = Path(os.environ.get("HY_HOME") or Path.home() / ".hy-style").expanduser()
+    return Path(env).expanduser() if env else home / "working-style.sqlite"
 
 
 def rows(conn: sqlite3.Connection, sql: str, params: tuple = ()) -> list[tuple]:
@@ -42,78 +44,82 @@ def print_table(title: str, data: list[tuple], headers: tuple[str, ...]) -> None
     print("| " + " | ".join(headers) + " |")
     print("| " + " | ".join(["---"] * len(headers)) + " |")
     for row in data:
-        print("| " + " | ".join(str(cell) if cell is not None else "" for cell in row) + " |")
+        cells = (" ".join(str(cell).splitlines()) if cell is not None else "" for cell in row)
+        print("| " + " | ".join(cell.replace("|", r"\|") for cell in cells) + " |")
     print()
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--query", default="", help="Current user request.")
-    parser.add_argument("--limit", type=int, default=6)
+    parser.add_argument("--limit", type=int, default=6, help=f"rows per section (1–{MAX_ROWS})")
     args = parser.parse_args()
+    if not 1 <= args.limit <= MAX_ROWS:
+        parser.error(f"--limit must be between 1 and {MAX_ROWS}")
 
     path = db_path()
     print("# HY Working-Style Context")
     print()
-    if not path.exists():
-        print(f"DB not found: `{path}`")
-        print("Use the static `references/hy-working-style.md` profile.")
-        return 0
-
-    conn = sqlite3.connect(path)
     try:
-        print(f"DB: `{path}`")
-        print()
-        print_table(
-            "Top Signals",
-            rows(
-                conn,
-                "select signal, count(*) from style_signals group by signal order by count(*) desc limit ?",
-                (args.limit,),
-            ),
-            ("signal", "hits"),
-        )
-        print_table(
-            "Top Tags",
-            rows(
-                conn,
-                "select term, sum(count) from project_terms group by term order by sum(count) desc limit ?",
-                (args.limit,),
-            ),
-            ("tag", "hits"),
-        )
-        print_table(
-            "Top Projects",
-            rows(
-                conn,
-                "select coalesce(project, '(unknown)'), count(*) from user_messages group by project order by count(*) desc limit ?",
-                (args.limit,),
-            ),
-            ("project", "messages"),
-        )
-
-        terms = query_terms(args.query)
-        if terms:
-            like_clauses = " OR ".join(["lower(text_excerpt) like ?" for _ in terms])
-            params = tuple(f"%{term}%" for term in terms) + (args.limit,)
-            print_table(
-                "Relevant Redacted Excerpts",
-                rows(
-                    conn,
-                    f"""
-                    select timestamp, coalesce(project, ''), text_excerpt
-                    from user_messages
-                    where {like_clauses}
-                    order by timestamp desc
-                    limit ?
-                    """,
-                    params,
-                ),
-                ("timestamp", "project", "excerpt"),
-            )
-    finally:
-        conn.close()
+        if not path.is_file():
+            raise FileNotFoundError
+        uri = path.resolve().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as conn:
+            conn.execute("PRAGMA query_only = ON")
+            print_context(conn, args)
+    except (sqlite3.Error, OSError):
+        print("Local style database unavailable. Use the static `references/hy-working-style.md` profile.")
     return 0
+
+
+def print_context(conn: sqlite3.Connection, args: argparse.Namespace) -> None:
+    print_table(
+        "Top Signals",
+        rows(
+            conn,
+            "select signal, count(*) from style_signals group by signal order by count(*) desc limit ?",
+            (args.limit,),
+        ),
+        ("signal", "hits"),
+    )
+    print_table(
+        "Top Tags",
+        rows(
+            conn,
+            "select term, sum(count) from project_terms group by term order by sum(count) desc limit ?",
+            (args.limit,),
+        ),
+        ("tag", "hits"),
+    )
+    print_table(
+        "Top Projects",
+        rows(
+            conn,
+            "select coalesce(project, '(unknown)'), count(*) from user_messages group by project order by count(*) desc limit ?",
+            (args.limit,),
+        ),
+        ("project", "messages"),
+    )
+
+    terms = query_terms(args.query)
+    if terms:
+        clauses = " OR ".join(["instr(lower(text_excerpt), ?) > 0" for _ in terms])
+        params = (*terms, args.limit)
+        print_table(
+            "Relevant Redacted Excerpts",
+            rows(
+                conn,
+                f"""
+                select timestamp, coalesce(project, ''), substr(text_excerpt, 1, 300)
+                from user_messages
+                where {clauses}
+                order by timestamp desc
+                limit ?
+                """,
+                params,
+            ),
+            ("timestamp", "project", "excerpt"),
+        )
 
 
 if __name__ == "__main__":
