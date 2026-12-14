@@ -1,28 +1,38 @@
-# Ask HY Style Skill
+# Ask HY
 
-Company-shareable package for answering in HY's documented working style across
-Codex and Claude.
+Ask HY gives Codex and Claude the same [working style](profiles/hy-working-style.md).
+It leads with the result, checks the evidence and keeps replies short. It
+answers in the user's language, including Korean, and matches a casual tone
+when appropriate.
 
-This repo intentionally does not include the private working-style SQLite DB.
-The DB can be linked locally during install.
+The bundled profile works on its own. The private SQLite database stays local
+and is optional.
 
-Target tone: concise, action-first, verification-backed, and based on HY's
-observed casual markers when the user is casual: `ㅇㅇ`, `아니`, `걍`, `흠`,
-`님아`, `진짜`, `딱`, `일단`, `어케`, `ㅋㅋ`. Humor should stay dry and useful;
-serious risk stays sober.
+## Try a request
 
-## What It Installs
+In Codex, invoke the skill directly.
 
-- Codex skill: `~/.codex/skills/ask-hy`
-- Claude slash command: `~/.claude/commands/ask_hy.md`
-- Shared profile: `~/.hy-style/hy-working-style.md`
-- Optional DB symlink: `~/.hy-style/working-style.sqlite`
+```text
+$ask-hy How would I normally approach this issue?
+```
+
+You can also ask in plain language.
+
+```text
+Answer in HY style. What should we verify before deploying?
+```
+
+In Claude, use the slash command.
+
+```text
+/ask_hy What should I focus on when reviewing this pull request?
+```
 
 ## Run locally
 
 Use Bash and Python 3.10 or newer with the standard SQLite module. The tested
-version is Python 3.12. No third-party packages or network access are needed.
-From the repository root, run the tests and preview the installation.
+version is Python 3.12. The package needs no third-party dependencies or network
+access. From the repository root, run the tests and preview the installation.
 
 ```bash
 python3 -m unittest discover -s tests -v
@@ -34,81 +44,49 @@ only files that would change. Set `PYTHON` to select a specific interpreter.
 
 ## Install
 
-Run `scripts/install.sh` to install the static profile. To include a local
-working-style database, run the following command instead.
+Run `scripts/install.sh` to install the bundled profile. To link a local
+working-style database during installation, use the following command.
 
 ```bash
 scripts/install.sh --db /path/to/working-style.sqlite
 ```
 
-The installer validates the database schema before writing files and links
-the database by absolute path. It leaves an existing regular database in
-place. To use a different file without changing the link, set `HY_STYLE_DB`.
-You can override the default destinations with `CODEX_HOME`, `CLAUDE_HOME`,
-and `HY_HOME`. Keep `HY_HOME` set when using a custom profile location.
+| Component | Default destination |
+| --- | --- |
+| [Codex skill](codex-skills/ask-hy/SKILL.md) | `~/.codex/skills/ask-hy` |
+| [Claude command](claude/commands/ask_hy.md) | `~/.claude/commands/ask_hy.md` |
+| [Shared profile](profiles/hy-working-style.md) | `~/.hy-style/hy-working-style.md` |
+| Optional database link | `~/.hy-style/working-style.sqlite` |
 
-Updates replace each changed package file individually and leave extra files
-in place. The installer prints the original path and its backup path before
-replacement. To undo a change, move the corresponding `.previous` file or
-symlink back to its printed original path. Repeating an unchanged install
-creates no backups.
+Use `CODEX_HOME`, `CLAUDE_HOME` and `HY_HOME` to override the default locations.
+Keep `HY_HOME` set if you use a custom profile location.
 
-The optional Python reader opens SQLite in read-only mode. It looks for a
-database at `HY_STYLE_DB`, then under `HY_HOME` when no override is set.
-An unavailable database falls back to the static profile. The default is six
-rows per section. Use `--limit` for 1–50 rows. The search takes up to eight
-literal terms and displays at most 300 characters per matching excerpt.
-Use only a database with previously redacted excerpts.
+The installer checks the database schema before writing files and creates a
+symbolic link using the absolute path. It preserves any existing regular
+database file. Set `HY_STYLE_DB` to use another file without changing the link.
 
-## Codex Usage
+Updates replace only changed package files and preserve local additions.
+Before replacing each file, the installer prints its original and backup paths.
+To undo the change, move the corresponding `.previous` file or symlink back to
+the original path. An unchanged installation creates no backups.
 
-Explicit invocation:
+## Optional local evidence
 
-```text
-$ask-hy 이 이슈 어떻게 처리하는 게 내 스타일에 맞아?
-```
+The [Python reader](codex-skills/ask-hy/scripts/ask_hy_context.py) opens SQLite
+in read-only mode. It checks `HY_STYLE_DB` first. If unset, it looks for
+`working-style.sqlite` under `HY_HOME` or the default `~/.hy-style`. If the
+database is unavailable, use the bundled profile.
 
-Natural language trigger:
+The reader returns six rows per section by default. Use `--limit` to request
+1–50 rows. A search uses up to eight literal terms and displays at most 300
+characters per matching excerpt. **Use only previously redacted excerpts.**
 
-```text
-HY 스타일로 답해줘. 배포 전에 뭘 검증해야 함?
-```
+## Update the profiles
 
-## Claude Usage
+After rebuilding the local index, refresh the [shared profile](profiles/hy-working-style.md)
+and the [detailed Codex reference](codex-skills/ask-hy/references/hy-working-style.md).
+Run the installer again, adding `--db` if you want to update the database link.
 
-```text
-/ask_hy 이 PR 리뷰 방향 잡아줘
-```
-
-The command reads the installed static profile and, when available, the optional
-local SQLite DB for aggregate evidence and redacted excerpts.
-
-Tone expectation: HY's actual casual operator cadence, not generic stand-up.
-Keep the joke smaller than the answer.
-
-## Update Profile
-
-After rebuilding the source working-style DB/profile, refresh this repo's static
-profile by replacing:
-
-```text
-profiles/hy-working-style.md
-codex-skills/ask-hy/references/hy-working-style.md
-```
-
-Then reinstall:
-
-```bash
-scripts/install.sh --db /path/to/working-style.sqlite
-```
-
-## Git Notes
-
-Do not commit:
-
-- `working-style.sqlite`
-- raw `.codex` sessions
-- raw `.claude` sessions
-- private transcript dumps
-
-Commit only distilled profiles, skill instructions, scripts, and install docs.
+Keep the database, raw Codex and Claude sessions, and private transcript exports
+out of Git. Share only distilled profiles, skill instructions, scripts, tests and
+installation documentation.
