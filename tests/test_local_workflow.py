@@ -116,6 +116,17 @@ class LocalWorkflow(unittest.TestCase):
         source.write_bytes(b"invalid")
         self.assertIn("static", self.cli(sys.executable, READER))
 
+    def test_incomplete_database_does_not_print_partial_context(self):
+        source = self.root / "incomplete.sqlite"
+        create_database(source)
+        with closing(sqlite3.connect(source)) as db:
+            db.execute("DROP TABLE user_messages")
+        self.env["HY_STYLE_DB"] = str(source)
+        output = self.cli(sys.executable, READER, "--query", "test")
+        self.assertIn("static", output)
+        self.assertNotIn("test-signal", output)
+        self.assertNotIn("Top Tags", output)
+
     def test_limits_reject_unbounded_requests(self):
         for limit in ("-1", "0", "51"):
             self.cli(sys.executable, READER, "--limit", limit, success=False)

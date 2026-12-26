@@ -7,7 +7,8 @@ import argparse
 import os
 import re
 import sqlite3
-from contextlib import closing
+from contextlib import closing, redirect_stdout
+from io import StringIO
 from pathlib import Path
 
 
@@ -66,7 +67,11 @@ def main() -> int:
         uri = path.resolve().as_uri() + "?mode=ro"
         with closing(sqlite3.connect(uri, uri=True)) as conn:
             conn.execute("PRAGMA query_only = ON")
-            print_context(conn, args)
+            # Only publish a complete read. A later query may fail on an older schema.
+            with StringIO() as output, redirect_stdout(output):
+                print_context(conn, args)
+                context = output.getvalue()
+        print(context, end="")
     except (sqlite3.Error, OSError):
         print("Local style database unavailable. Use the static `references/hy-working-style.md` profile.")
     return 0
