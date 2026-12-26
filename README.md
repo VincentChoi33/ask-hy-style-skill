@@ -75,7 +75,8 @@ the original path. An unchanged installation creates no backups.
 The [Python reader](codex-skills/ask-hy/scripts/ask_hy_context.py) opens SQLite
 in read-only mode. It checks `HY_STYLE_DB` first. If unset, it looks for
 `working-style.sqlite` under `HY_HOME` or the default `~/.hy-style`. If the
-database is unavailable, use the bundled profile.
+database is unavailable or a query fails, the reader discards the partial
+result and points you to the bundled profile.
 
 The reader returns six rows per section by default. Use `--limit` to request
 1–50 rows. A search uses up to eight literal terms and displays at most 300
